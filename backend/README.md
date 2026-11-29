@@ -37,6 +37,15 @@ npm run dev
 
 Kết quả mong đợi: log nạp các file `routes/*.js`, dòng cuối `FilmLab web: http://localhost:3000 (development)`.
 
+Chạy với DB trong Docker (container `filmlab-sql`, cổng host 14333, cấu hình ở `backend\.env.docker`, file này không nằm trong git): dùng `npm run dev:docker`. Biến đặt bằng `$env:...` chỉ có hiệu lực trong cửa sổ đó, mở cửa sổ mới phải đặt lại.
+
+| Chế độ | Lệnh (trong `backend`) | Mở bằng |
+|---|---|---|
+| Máy mình | `$env:NODE_ENV='production'; $env:TRUST_PROXY='false'; npm run dev:docker` | `http://localhost:3000` |
+| Link công khai | `$env:NODE_ENV='production'; $env:TRUST_PROXY='true'; npm run dev:docker`, rồi cửa sổ khác: `cloudflared tunnel --url http://localhost:3000` | Link `trycloudflare.com`, không mở `localhost` |
+
+Không đặt biến thì `.env.docker` làm web chạy `development` (thanh vàng, `/dev/login`). Sau khi mở lại máy: `docker ps --filter "name=filmlab-sql"`, nếu không thấy `Up` thì `docker start filmlab-sql`, đợi SQL Server khởi động rồi mới chạy web. Tài khoản seed đăng nhập bằng mật khẩu `Demo@12345`.
+
 | Biến `.env` | Ý nghĩa |
 |---|---|
 | `NODE_ENV` | `development` bật `/dev/*` và thanh vàng DEV. Không có biến này thì mặc định `production` |
@@ -57,12 +66,14 @@ Tuyệt đối không commit `.env`, không gửi `.env` hoặc ảnh chụp `.e
 | Triệu chứng | Nguyên nhân | Cách xử lý |
 |---|---|---|
 | `EADDRINUSE` cổng 3000 | Còn server cũ đang chạy | Chạy `Get-NetTCPConnection -LocalPort 3000 -State Listen \| Select-Object OwningProcess`, rồi `Stop-Process -Id` kèm số PID in ra (gõ số thật, không gõ dấu `<` `>`), rồi `rs` ở terminal nodemon |
-| `ERR_CONNECTION_REFUSED` | Không có server nào chạy | `npm run dev` |
+| `ERR_CONNECTION_REFUSED` | Không có server nào chạy | `npm run dev`, hoặc `npm run dev:docker` kèm 2 biến `$env:` (xem mục 2) |
 | Đổi `.env` mà không có tác dụng | nodemon chỉ theo dõi `js, mjs, cjs, json`, không theo dõi `.env` | Gõ `rs` ở terminal nodemon |
 | `/dev/...` ra 404 | Đang `NODE_ENV=production` | Sửa `.env`, Ctrl + S, `rs` |
 | Thiếu biến `...` trong `.env` | Thiếu `SESSION_SECRET`, `DB_SERVER` hoặc `DB_NAME` | Điền theo `.env.example` |
 | `rs` báo "not recognized" | Gõ nhầm vào terminal PowerShell thường | `rs` chỉ gõ ở terminal đang chạy nodemon |
 | Đăng nhập xong bị văng về `/login` trên `localhost` | `.env` còn `TRUST_PROXY=true` (cookie `secure` bị bỏ qua qua HTTP) | Xóa dòng `TRUST_PROXY`, Ctrl + S, `rs`. Chỉ dùng `TRUST_PROXY=true` khi vào bằng link tunnel (HTTPS) |
+| `EADDRINUSE` dù đã Ctrl + C | Còn tiến trình node chạy nền (nodemon ở cửa sổ khác tự bật lại) | Tắt mọi node: `Get-Process node \| Stop-Process -Force` (lưu việc khác trước), rồi chạy lại |
+| Thanh vàng DEV và `/dev/login` hiện khi dùng `dev:docker` | `.env.docker` đặt `NODE_ENV=development` | Đặt `$env:NODE_ENV='production'` trong cùng cửa sổ trước khi chạy |
 
 Ghi chú PowerShell: terminal đang chạy `npm run dev` bị chiếm, lệnh khác phải mở terminal thứ hai (nút `+`). Xóa nhiều file dùng `Remove-Item a, b` (lệnh `del a b c` lỗi). Gọi HTTP dùng `curl.exe`, không dùng `curl`.
 
@@ -354,10 +365,10 @@ Web chạy trên máy bạn, tunnel cấp link HTTPS công khai tạm thời. Li
 | Bước | Việc |
 |---|---|
 | 1 | Cài một lần: `winget install --id Cloudflare.cloudflared`, mở lại terminal, kiểm tra `cloudflared --version` |
-| 2 | Trong `web\.env`: `NODE_ENV=production` (tắt `/dev/login`) và `TRUST_PROXY=true`, Ctrl + S, `rs` ở terminal nodemon |
+| 2 | Cửa sổ 1: `$env:NODE_ENV='production'; $env:TRUST_PROXY='true'; npm run dev:docker` (nếu dùng `npm run dev` thì đặt hai biến này trong `backend\.env`, Ctrl + S, `rs`) |
 | 3 | Terminal thứ ba: `cloudflared tunnel --url http://localhost:3000`, lấy link `https://....trycloudflare.com` trong log |
 | 4 | Đăng nhập bằng `/login` (mật khẩu thật). `/dev/login` trả 404 là đúng |
-| 5 | Xong: Ctrl + C ở terminal tunnel, xóa dòng `TRUST_PROXY=true`, `rs` |
+| 5 | Xong: Ctrl + C ở terminal tunnel và terminal web. Chạy `dev:docker` thì chạy lại theo chế độ "Máy mình" (`TRUST_PROXY='false'`). Chạy `npm run dev` thì xóa dòng `TRUST_PROXY=true` trong `.env`, `rs` |
 
 Trước khi gửi link cho người ngoài: dọn dữ liệu test, đổi mật khẩu 7 login `fl_*` và user mẫu, đổi `SESSION_SECRET`. Đã có `helmet`, rate limit và CSRF (xem mục 9c), nhưng mật khẩu demo yếu nên chỉ mở tunnel khi cần và gửi link đúng người. Không mở cổng 1433, không port forwarding.
 
